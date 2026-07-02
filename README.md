@@ -1,40 +1,23 @@
 # MLOps Pipelines
 
-Me experimenting with different MLOps platforms by building the same forecasting pipeline on each one. The goal is to get hands-on experience with real deployment patterns, not just notebook prototypes.
+Testing different MLOps techniques and platforms by building the same forecasting pipeline on each one. The point is to compare how they handle deployment, orchestration, and monitoring when you go beyond notebooks.
 
-## The use case
+## The problem
 
-All projects tackle the same problem: **forecasting French aFRR capacity prices** (EUR/MW), up to 4 days ahead. It's based on a real production system I worked on.
+Forecasting French aFRR capacity prices (EUR/MW), up to 4 days ahead. Based on a real production system I worked on.
 
-The model is XGBoost regression with:
-- Lag features (1, 2, 3, 7, 14, 28 days) and 7-day rolling stats
-- Exogenous inputs — FCR prices, consumption/gas/spot/solar/wind forecasts
-- Calendar stuff — French holidays, weekends
-- One model per horizon (so 4 models total)
-- Chronological train/val split to avoid leakage
+XGBoost regression, one model per horizon (4 total). Features are lags (1–28 days), rolling stats, exogenous inputs (FCR prices, consumption/gas/spot/solar/wind forecasts), and calendar stuff (French holidays, weekends). Chronological split so there's no leakage. Nothing fancy ML-wise — the interesting part is the infra around it.
 
-Nothing fancy ML-wise — the interesting part is how each platform handles the deployment and orchestration differently.
+## Structure
 
-## What's in here
+- **`aws-sagemaker-pipeline/`** — SageMaker + MLflow. Endpoints, Terraform, the whole AWS dance.
+- **`ibm-code-engine-pipeline/`** — Code Engine + COS. Plain Python orchestrator, no managed ML service.
+- **`ibm-watsonx-pipeline/`** — watsonx.ai + COS. DAG-based, model registry, monitoring.
+- **`shared/`** — Common library (`mlops-core`) so I don't copy-paste feature engineering everywhere.
 
-| Directory | Platform | What it does |
-|-----------|----------|--------------|
-| `aws-sagemaker-pipeline/` | AWS SageMaker + MLflow | Endpoints, Terraform, the whole AWS dance |
-| `ibm-code-engine-pipeline/` | IBM Code Engine + COS | Simple Python orchestrator, no managed ML service |
-| `ibm-watsonx-pipeline/` | IBM watsonx.ai + COS | DAG-based, model registry, monitoring |
-| `shared/` | — | Common library so I don't repeat myself |
+## Shared library
 
-## Shared library (`mlops-core`)
-
-All projects import from `shared/` to keep feature engineering, training, and inference logic in one place:
-
-- `mlops_core.features` — cyclical time encoding, holidays, lags, rolling stats
-- `mlops_core.training` — XGBoost train/eval with bias correction
-- `mlops_core.storage` — IBM COS client
-- `mlops_core.inference` — prediction with bias correction
-- `mlops_core.testing` — shared pytest fixtures
-
-Each project references it as an editable dependency:
+All projects pull from `shared/` as an editable dep:
 
 ```toml
 dependencies = ["mlops-core[cos]"]
@@ -43,16 +26,16 @@ dependencies = ["mlops-core[cos]"]
 mlops-core = { path = "../shared", editable = true }
 ```
 
-## Operational extras
+It covers features (cyclical encoding, holidays, lags, rolling stats), training (XGBoost + bias correction), storage (IBM COS), inference, and shared test fixtures.
 
-| Component | What it does |
-|-----------|--------------|
-| `.github/workflows/ci.yml` | Lint → Test → Docker build on every push/PR |
-| `.pre-commit-config.yaml` | Ruff, secret scanning, commit hygiene |
-| `dashboard/` | Streamlit app — predictions vs actuals, drift heatmap, alerts |
-| `shared/.../monitoring/retrain_trigger.py` | Automated retraining decision engine with cooldown logic |
+## CI & tooling
 
-## Running the dashboard
+- GitHub Actions: lint → test → Docker build on push/PR
+- Pre-commit: Ruff, secret scanning
+- Streamlit dashboard for predictions vs actuals, drift heatmap, alerts
+- Automated retrain trigger with cooldown logic
+
+## Dashboard
 
 ```bash
 cd dashboard
@@ -63,11 +46,4 @@ uv run streamlit run app.py
 ![Dashboard screenshot](docs/dashboard_screenshot_1.png)
 ![Dashboard screenshot](docs/dashboard_screenshot_2.png)
 
-## What's next
-
-- [ ] A/B testing framework (champion vs challenger model routing)
-- [ ] DVC for data versioning and experiment reproducibility
-- [ ] Grafana + Prometheus for latency/throughput monitoring
-- [ ] Slack/Teams webhook integration for drift alerts
-- [ ] Cost tracking per inference endpoint
 
