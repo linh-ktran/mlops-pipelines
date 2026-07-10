@@ -1,23 +1,23 @@
-name: "mlops-serving-starter: sagemaker-terraform-validate"
+name: "aws-sagemaker-pipeline: terraform-validate"
 
 on:
   push:
     branches: ["main"]
     paths:
-      - "mlops-serving-starter/infra/terraform/**"
-      - "mlops-serving-starter/src/mlops_serving_starter/sagemaker/**"
-      - "mlops-serving-starter/scripts/sagemaker_pipeline_example.py"
-      - "mlops-serving-starter/Makefile"
-      - "mlops-serving-starter/pyproject.toml"
-      - ".github/workflows/mlops-serving-starter-sagemaker-terraform-validate.yml"
+      - "aws-sagemaker-pipeline/infra/terraform/**"
+      - "aws-sagemaker-pipeline/src/mlops_serving_starter/sagemaker/**"
+      - "aws-sagemaker-pipeline/scripts/sagemaker_pipeline_example.py"
+      - "aws-sagemaker-pipeline/Makefile"
+      - "aws-sagemaker-pipeline/pyproject.toml"
+      - ".github/workflows/aws-sagemaker-pipeline-terraform-validate.yml"
   pull_request:
     paths:
-      - "mlops-serving-starter/infra/terraform/**"
-      - "mlops-serving-starter/src/mlops_serving_starter/sagemaker/**"
-      - "mlops-serving-starter/scripts/sagemaker_pipeline_example.py"
-      - "mlops-serving-starter/Makefile"
-      - "mlops-serving-starter/pyproject.toml"
-      - ".github/workflows/mlops-serving-starter-sagemaker-terraform-validate.yml"
+      - "aws-sagemaker-pipeline/infra/terraform/**"
+      - "aws-sagemaker-pipeline/src/mlops_serving_starter/sagemaker/**"
+      - "aws-sagemaker-pipeline/scripts/sagemaker_pipeline_example.py"
+      - "aws-sagemaker-pipeline/Makefile"
+      - "aws-sagemaker-pipeline/pyproject.toml"
+      - ".github/workflows/aws-sagemaker-pipeline-terraform-validate.yml"
   workflow_dispatch:
 
 permissions:

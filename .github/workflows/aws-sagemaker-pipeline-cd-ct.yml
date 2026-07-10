@@ -1,0 +1,262 @@
+name: ML Pipeline CD/CT
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "aws-sagemaker-pipeline/**"
+      - "shared/**"
+  schedule:
+    # Continuous Training: retrain weekly (CT trigger)
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+    inputs:
+      deploy_environment:
+        description: "Deployment target"
+        required: true
+        default: "staging"
+        type: choice
+        options:
+          - staging
+          - production
+
+env:
+  AWS_REGION: eu-west-1
+  ECR_REPOSITORY: mlops-sagemaker-inference
+  SAGEMAKER_PIPELINE_NAME: electricity-forecast-pipeline
+
+jobs:
+  lint-and-test:
+    name: Lint & Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        working-directory: aws-sagemaker-pipeline
+        run: uv sync --dev
+
+      - name: Lint (ruff)
+        working-directory: aws-sagemaker-pipeline
+        run: |
+          uv run ruff check src/ tests/ scripts/
+          uv run ruff format --check src/ tests/ scripts/
+
+      - name: Type check (mypy)
+        working-directory: aws-sagemaker-pipeline
+        run: uv run mypy src/ --ignore-missing-imports
+
+      - name: Unit tests
+        working-directory: aws-sagemaker-pipeline
+        run: uv run pytest tests/ -v --tb=short --junitxml=reports/test-results.xml
+
+      - name: Upload test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: aws-sagemaker-pipeline/reports/test-results.xml
+
+  drift-detection:
+    name: Data Drift Check
+    runs-on: ubuntu-latest
+    needs: lint-and-test
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        working-directory: aws-sagemaker-pipeline
+        run: uv sync --dev
+
+      - name: Download latest production data
+        working-directory: aws-sagemaker-pipeline
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+        run: |
+          aws s3 cp s3://${{ vars.DATA_BUCKET }}/current/latest.csv data/current.csv
+
+      - name: Run drift detection
+        working-directory: aws-sagemaker-pipeline
+        run: |
+          uv run python -m mlops_serving_starter.drift \
+            --reference data/sample.csv \
+            --current data/current.csv \
+            --method ks \
+            --ci
+        id: drift_check
+        continue-on-error: true
+
+      - name: Upload drift report
+        uses: actions/upload-artifact@v4
+        with:
+          name: drift-report
+          path: aws-sagemaker-pipeline/reports/
+
+      - name: Notify on drift detected
+        if: steps.drift_check.outcome == 'failure'
+        run: echo "::warning::Data drift detected! Triggering retraining."
+
+    outputs:
+      drift_detected: ${{ steps.drift_check.outcome == 'failure' }}
+
+  train-and-validate:
+    name: Train & Validate Model
+    runs-on: ubuntu-latest
+    needs: [lint-and-test, drift-detection]
+    if: |
+      always() &&
+      needs.lint-and-test.result == 'success' &&
+      (needs.drift-detection.outputs.drift_detected == 'true' || github.event_name == 'workflow_dispatch')
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v6
+
+      - name: Set up Python
+        run: uv python install 3.11
+
+      - name: Install dependencies
+        working-directory: aws-sagemaker-pipeline
+        run: uv sync --dev
+
+      - name: Train model
+        working-directory: aws-sagemaker-pipeline
+        run: uv run python -m mlops_serving_starter.train
+
+      - name: Validate model quality gate
+        working-directory: aws-sagemaker-pipeline
+        run: |
+          uv run python scripts/validate_model_quality.py \
+            --min-r2 0.75 \
+            --max-mae 15.0
+
+      - name: Package model for SageMaker
+        working-directory: aws-sagemaker-pipeline
+        run: uv run python scripts/package_model_for_sagemaker.py
+
+      - name: Upload model artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: model-artifact
+          path: aws-sagemaker-pipeline/artifacts/model.tar.gz
+
+  build-container:
+    name: Build & Push Inference Container
+    runs-on: ubuntu-latest
+    needs: train-and-validate
+    permissions:
+      id-token: write
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build, tag, push image
+        working-directory: aws-sagemaker-pipeline
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          IMAGE_TAG: ${{ github.sha }}
+        run: |
+          docker build -f docker/Dockerfile.sagemaker \
+            -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG \
+            -t $ECR_REGISTRY/$ECR_REPOSITORY:latest .
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          docker push $ECR_REGISTRY/$ECR_REPOSITORY:latest
+
+  deploy-staging:
+    name: Deploy to Staging
+    runs-on: ubuntu-latest
+    needs: build-container
+    environment: staging
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Download model artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: model-artifact
+          path: aws-sagemaker-pipeline/artifacts/
+
+      - name: Deploy to staging endpoint
+        working-directory: aws-sagemaker-pipeline
+        run: |
+          bash scripts/deploy_to_sagemaker.sh \
+            --environment staging \
+            --model-artifact artifacts/model.tar.gz \
+            --endpoint-name electricity-forecast-staging
+
+      - name: Run integration tests against staging
+        working-directory: aws-sagemaker-pipeline
+        run: |
+          uv run pytest tests/test_sagemaker_inference.py -v \
+            --endpoint-name electricity-forecast-staging
+
+  deploy-production:
+    name: Deploy to Production (Blue/Green)
+    runs-on: ubuntu-latest
+    needs: deploy-staging
+    if: github.ref == 'refs/heads/main' || (github.event_name == 'workflow_dispatch' && inputs.deploy_environment == 'production')
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-arn: ${{ secrets.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Download model artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: model-artifact
+          path: aws-sagemaker-pipeline/artifacts/
+
+      - name: Deploy with blue/green strategy
+        working-directory: aws-sagemaker-pipeline
+        run: |
+          bash scripts/deploy_to_sagemaker.sh \
+            --environment production \
+            --model-artifact artifacts/model.tar.gz \
+            --endpoint-name electricity-forecast-prod \
+            --deployment-strategy blue-green \
+            --canary-traffic 10 \
+            --canary-duration 300
+
+      - name: Promote MLflow model to Production
+        working-directory: aws-sagemaker-pipeline
+        run: |
+          uv run python scripts/promote_model.py \
+            --stage production \
+            --alias champion
+

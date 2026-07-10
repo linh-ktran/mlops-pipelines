@@ -89,3 +89,49 @@ variable "ok_actions" {
   default     = []
 }
 
+# --- New variables for IAM, S3, and governance ---
+
+variable "project_name" {
+  type        = string
+  description = "Project name used for resource naming"
+  default     = "mlops-electricity-forecast"
+}
+
+variable "environment" {
+  type        = string
+  description = "Deployment environment (staging, production)"
+  default     = "staging"
+}
+
+variable "data_bucket" {
+  type        = string
+  description = "S3 bucket for training data"
+  default     = "mlops-electricity-forecast-data"
+}
+
+variable "model_bucket" {
+  type        = string
+  description = "S3 bucket for model artifacts"
+  default     = "mlops-electricity-forecast-models"
+}
+
+variable "enable_github_oidc" {
+  type        = bool
+  description = "Enable GitHub Actions OIDC role for keyless CI/CD"
+  default     = false
+}
+
+variable "github_repo" {
+  type        = string
+  description = "GitHub repository (owner/repo) for OIDC trust"
+  default     = ""
+}
+
+locals {
+  common_tags = {
+    Project     = var.project_name
+    Environment = var.environment
+    ManagedBy   = "terraform"
+    Team        = "mlops"
+  }
+}
