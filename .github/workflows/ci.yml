@@ -9,6 +9,14 @@ on:
 jobs:
   lint:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project:
+          - shared
+          - aws-sagemaker-pipeline
+          - ibm-code-engine-pipeline
+          - ibm-watsonx-pipeline
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
@@ -17,34 +25,34 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Lint shared library
+      - name: Cache uv
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ matrix.project }}-${{ hashFiles(format('{0}/uv.lock', matrix.project)) }}
+          restore-keys: uv-${{ matrix.project }}-
+      - name: Lint ${{ matrix.project }}
         run: |
-          cd shared
-          uv sync --extra dev
-          uv run ruff check src/ tests/
-          uv run ruff format --check src/ tests/
-      - name: Lint AWS pipeline
-        run: |
-          cd aws-sagemaker-pipeline
-          uv sync --extra dev
-          uv run ruff check src/ tests/
-          uv run ruff format --check src/ tests/
-      - name: Lint IBM Code Engine pipeline
-        run: |
-          cd ibm-code-engine-pipeline
-          uv sync --extra dev
-          uv run ruff check src/ tests/
-          uv run ruff format --check src/ tests/
-      - name: Lint IBM watsonx pipeline
-        run: |
-          cd ibm-watsonx-pipeline
+          cd ${{ matrix.project }}
           uv sync --extra dev
           uv run ruff check src/ tests/
           uv run ruff format --check src/ tests/
 
-  test-shared:
+  test:
     runs-on: ubuntu-latest
     needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - project: shared
+            pytest_args: ""
+          - project: aws-sagemaker-pipeline
+            pytest_args: '-k "not sagemaker_deploy and not sagemaker_pipeline"'
+          - project: ibm-code-engine-pipeline
+            pytest_args: ""
+          - project: ibm-watsonx-pipeline
+            pytest_args: ""
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v3
@@ -53,66 +61,21 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Run shared library tests
+      - name: Cache uv
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: uv-${{ matrix.project }}-${{ hashFiles(format('{0}/uv.lock', matrix.project)) }}
+          restore-keys: uv-${{ matrix.project }}-
+      - name: Test ${{ matrix.project }}
         run: |
-          cd shared
+          cd ${{ matrix.project }}
           uv sync --extra dev
-          uv run pytest tests/ -v --tb=short
-
-  test-aws:
-    runs-on: ubuntu-latest
-    needs: lint
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-        with:
-          version: "latest"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Run AWS pipeline tests
-        run: |
-          cd aws-sagemaker-pipeline
-          uv sync --extra dev
-          uv run pytest tests/ -v --tb=short -k "not sagemaker_deploy and not sagemaker_pipeline"
-
-  test-code-engine:
-    runs-on: ubuntu-latest
-    needs: lint
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-        with:
-          version: "latest"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Run IBM Code Engine tests
-        run: |
-          cd ibm-code-engine-pipeline
-          uv sync --extra dev
-          uv run pytest tests/ -v --tb=short
-
-  test-watsonx:
-    runs-on: ubuntu-latest
-    needs: lint
-    steps:
-      - uses: actions/checkout@v4
-      - uses: astral-sh/setup-uv@v3
-        with:
-          version: "latest"
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - name: Run IBM watsonx tests
-        run: |
-          cd ibm-watsonx-pipeline
-          uv sync --extra dev
-          uv run pytest tests/ -v --tb=short
+          uv run pytest tests/ -v --tb=short ${{ matrix.pytest_args }}
 
   docker-build:
     runs-on: ubuntu-latest
-    needs: [test-shared, test-aws, test-code-engine, test-watsonx]
+    needs: [test]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     strategy:
       matrix:
