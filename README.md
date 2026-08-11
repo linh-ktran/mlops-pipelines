@@ -28,19 +28,35 @@ mlops-core = { path = "../shared", editable = true }
 
 It covers features (cyclical encoding, holidays, lags, rolling stats), training (XGBoost + bias correction), storage (IBM COS), inference, and shared test fixtures.
 
+## Development
+
+There's a Makefile at the root so you don't have to `cd` into each project:
+
+```bash
+make sync          # install deps everywhere
+make lint          # ruff check
+make format        # ruff format (auto-fix)
+make test          # all tests
+make ci            # lint + format-check + test (same as CI)
+make dashboard     # start streamlit
+make clean         # nuke __pycache__ etc
+```
+
+`bash scripts/ci_local.sh` does roughly the same thing if you prefer that.
+
 ## CI & tooling
 
 - GitHub Actions: lint → test → Docker build on push/PR
-- Pre-commit: Ruff, secret scanning
+- Pre-commit: Ruff, gitleaks, no-commit-to-main guard
 - Streamlit dashboard for predictions vs actuals, drift heatmap, alerts
 - Automated retrain trigger with cooldown logic
 
 ## Dashboard
 
+`make dashboard` or:
+
 ```bash
-cd dashboard
-uv sync
-uv run streamlit run app.py
+cd dashboard && uv sync && uv run streamlit run app.py
 ```
 
 ![Dashboard screenshot](docs/dashboard_screenshot_1.png)
