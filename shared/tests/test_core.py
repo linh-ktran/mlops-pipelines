@@ -1,5 +1,7 @@
 """Tests for mlops_core shared library."""
 
+import pytest
+
 from mlops_core.features import (
     add_cyclical_datetime_features,
     add_holiday_weekend_features,
@@ -39,6 +41,22 @@ class TestFeatureEngineering:
         result = add_rolling_statistics(raw_df.copy(), "electricity_spot_price")
         assert "electricity_spot_price_rolling_mean_24h" in result.columns
         assert "electricity_spot_price_rolling_std_24h" in result.columns
+
+    def test_rolling_statistics_do_not_leak_current_target(self, raw_df):
+        df = raw_df.copy()
+        base = add_rolling_statistics(df.copy(), "electricity_spot_price", windows=[24])
+
+        spiked = df.copy()
+        spiked.loc[spiked.index[100], "electricity_spot_price"] = 1e6
+        result = add_rolling_statistics(spiked, "electricity_spot_price", windows=[24])
+
+        col = "electricity_spot_price_rolling_mean_24h"
+        assert result[col].iloc[100] == base[col].iloc[100]
+        assert result[col].iloc[101] != base[col].iloc[101]
+
+    def test_rolling_statistics_reject_zero_shift(self, raw_df):
+        with pytest.raises(ValueError):
+            add_rolling_statistics(raw_df.copy(), "electricity_spot_price", shift=0)
 
     def test_full_pipeline(self, raw_df):
         result = generate_features_pipeline(raw_df.copy(), "electricity_spot_price")
