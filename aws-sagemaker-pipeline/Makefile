@@ -29,7 +29,7 @@ CURRENT_DATA ?= data/current.csv
 DRIFT_OUTPUT ?= reports/drift_report.html
 DRIFT_SHARE ?= 0.5
 
-.PHONY: ensure-uv install install-aws install-monitoring lint test drift-check generate-data train train-all promote compare mlflow-ui serve package-model sagemaker-plan sagemaker-apply sagemaker-pipeline-plan sagemaker-pipeline-apply terraform-init terraform-validate terraform-plan deploy-dev teardown-dev
+.PHONY: ensure-uv install install-aws install-monitoring lint test drift-check generate-data train train-all promote rollback quality-gate compare mlflow-ui serve package-model sagemaker-plan sagemaker-apply sagemaker-pipeline-plan sagemaker-pipeline-apply terraform-init terraform-validate terraform-plan deploy-dev teardown-dev
 
 ensure-uv:
 	@command -v uv >/dev/null 2>&1 || { echo "Installing uv..."; curl -LsSf https://astral.sh/uv/install.sh | sh; }
@@ -64,6 +64,14 @@ compare:
 promote:
 	@if [ -z "$(VERSION)" ] || [ -z "$(ALIAS)" ]; then echo "Usage: make promote VERSION=4 ALIAS=production"; exit 1; fi
 	MLFLOW_TRACKING_URI="$(MLFLOW_TRACKING_URI)" $(PYTHON) -m mlops_serving_starter.training.promote --version $(VERSION) --alias $(ALIAS) --tracking-uri "$(MLFLOW_TRACKING_URI)"
+
+rollback:
+	@if [ -z "$(ALIAS)" ]; then echo "Usage: make rollback ALIAS=production"; exit 1; fi
+	MLFLOW_TRACKING_URI="$(MLFLOW_TRACKING_URI)" $(PYTHON) -m mlops_serving_starter.training.promote --rollback --alias $(ALIAS) --tracking-uri "$(MLFLOW_TRACKING_URI)"
+
+quality-gate:
+	@if [ -z "$(MAX_MAE)$(MAX_RMSE)" ]; then echo "Usage: make quality-gate MAX_MAE=8 [MAX_RMSE=12]"; exit 1; fi
+	$(PYTHON) -m mlops_serving_starter.training.quality_gate --tracking-uri "$(MLFLOW_TRACKING_URI)" $(if $(MAX_MAE),--max-mae $(MAX_MAE),) $(if $(MAX_RMSE),--max-rmse $(MAX_RMSE),)
 
 mlflow-ui:
 	MLFLOW_TRACKING_URI="$(MLFLOW_TRACKING_URI)" $(MLFLOW) ui --host 127.0.0.1 --port 5001

@@ -7,6 +7,7 @@ import uvicorn
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from mlops_serving_starter.monitoring.prediction_logging import PredictionLoggingMiddleware
 from mlops_serving_starter.serving.model_loader import ModelService
 
 
@@ -35,6 +36,11 @@ def create_app() -> FastAPI:
     app = FastAPI(
         title="aFRR Capacity Price Forecast",
         version="0.2.0",
+    )
+    app.add_middleware(
+        PredictionLoggingMiddleware,
+        enable_cloudwatch=os.getenv("ENABLE_CLOUDWATCH_METRICS", "").lower() in {"1", "true"},
+        log_inputs=os.getenv("LOG_PREDICTION_INPUTS", "true").lower() in {"1", "true"},
     )
 
     @app.get("/health")

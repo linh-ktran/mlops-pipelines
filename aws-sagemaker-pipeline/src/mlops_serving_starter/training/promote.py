@@ -3,6 +3,7 @@
 Usage:
     python -m mlops_serving_starter.training.promote --compare
     python -m mlops_serving_starter.training.promote --version 4 --alias production
+    python -m mlops_serving_starter.training.promote --rollback --alias production
 """
 
 from __future__ import annotations
@@ -13,6 +14,7 @@ import logging
 import os
 
 import mlflow
+from mlflow.exceptions import MlflowException
 from mlflow.tracking import MlflowClient
 
 logger = logging.getLogger(__name__)
@@ -49,10 +51,41 @@ def list_versions(client: MlflowClient, model_name: str) -> list[dict]:
     return results
 
 
+def _alias_version(client: MlflowClient, model_name: str, alias: str) -> int | None:
+    try:
+        return int(client.get_model_version_by_alias(model_name, alias).version)
+    except MlflowException:
+        return None
+
+
 def promote_version(client: MlflowClient, model_name: str, version: int, alias: str) -> None:
-    """Set an alias (e.g. 'staging', 'production') on a model version."""
+    """Set an alias (e.g. 'staging', 'production') on a model version.
+
+    The version previously holding the alias is remembered in a registered-model tag so that
+    `rollback_version` can restore it.
+    """
+    current = _alias_version(client, model_name, alias)
+    if current is not None and current != version:
+        client.set_registered_model_tag(model_name, f"previous_{alias}", str(current))
     client.set_registered_model_alias(model_name, alias, version=version)
     logger.info(f"Model '{model_name}' version {version} → @{alias}")
+
+
+def rollback_version(client: MlflowClient, model_name: str, alias: str) -> int:
+    """Move an alias back to the version it pointed to before the last promotion.
+
+    Returns the version the alias now points to. Calling it twice toggles between the two versions.
+    """
+    tags = client.get_registered_model(model_name).tags
+    previous = tags.get(f"previous_{alias}")
+    if previous is None:
+        raise ValueError(f"No previous version recorded for @{alias} on '{model_name}'; nothing to roll back")
+    current = _alias_version(client, model_name, alias)
+    client.set_registered_model_alias(model_name, alias, version=int(previous))
+    if current is not None:
+        client.set_registered_model_tag(model_name, f"previous_{alias}", str(current))
+    logger.info(f"Model '{model_name}' @{alias} rolled back to version {previous}")
+    return int(previous)
 
 
 def compare_versions(client: MlflowClient, model_name: str) -> None:
@@ -93,6 +126,12 @@ def main() -> None:
         choices=["staging", "production", "champion", "challenger"],
         help="Alias to set on the version",
     )
+    parser.add_argument(
+        "--rollback",
+        action="store_true",
+        help="Restore the version that held --alias before the last promotion",
+    )
+    parser.add_argument("--dry-run", action="store_true", help="Show what would change without writing")
     args = parser.parse_args()
 
     logging.basicConfig(level=logging.INFO)
@@ -103,7 +142,19 @@ def main() -> None:
         print(json.dumps(versions, indent=2, default=str))
     elif args.compare:
         compare_versions(client, args.model_name)
+    elif args.rollback:
+        if not args.alias:
+            parser.error("--rollback requires --alias")
+        if args.dry_run:
+            previous = client.get_registered_model(args.model_name).tags.get(f"previous_{args.alias}")
+            print(f"[dry-run] would move @{args.alias} back to v{previous}")
+            return
+        restored = rollback_version(client, args.model_name, args.alias)
+        print(f"✓ Model '{args.model_name}' @{args.alias} rolled back to v{restored}")
     elif args.version and args.alias:
+        if args.dry_run:
+            print(f"[dry-run] would set @{args.alias} on '{args.model_name}' v{args.version}")
+            return
         promote_version(client, args.model_name, args.version, args.alias)
         print(f"✓ Model '{args.model_name}' v{args.version} is now @{args.alias}")
         print(f'  Serve it with: make serve MODEL_URI="models:/{args.model_name}@{args.alias}"')
