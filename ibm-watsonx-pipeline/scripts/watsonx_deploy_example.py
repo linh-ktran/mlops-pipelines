@@ -14,11 +14,10 @@ Usage:
 
 from src.pipeline.config import PipelineConfig
 from src.storage.watsonx_client import WatsonxClient
-from src.training.trainer import train_model, TrainedModel
+from src.training.trainer import train_model
 from scripts.generate_sample_data import generate_sample_data
 from src.training.feature_engineering import generate_features
 
-import numpy as np
 
 
 def main():

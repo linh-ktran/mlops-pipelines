@@ -4,7 +4,7 @@ Same forecasting model as the AWS version, but deployed on IBM Cloud with a much
 
 The idea was to see how far you can get without something like SageMaker or Step Functions.
 
-> **Use case:** aFRR capacity price forecasting — details in the [top-level README](../README.md#the-use-case).
+> **Use case:** aFRR capacity price forecasting — details in the [top-level README](../README.md#the-problem).
 
 ## How it works
 
