@@ -3,3 +3,8 @@ name = "mlops-pipelines"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = []
+
+# Lint config for repo-level scripts (benchmarks/). Each sub-project has its own.
+[tool.ruff]
+line-length = 110
+target-version = "py312"

@@ -2,7 +2,7 @@
 
 XGBoost regression model for aFRR capacity price forecasting, deployed on AWS SageMaker.
 
-See [top-level README](../README.md#the-use-case) for context on the use case.
+See [top-level README](../README.md#the-problem) for context on the use case.
 
 ## Stack
 

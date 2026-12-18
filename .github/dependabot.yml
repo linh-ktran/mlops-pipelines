@@ -1,0 +1,29 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: uv
+    directories:
+      - /shared
+      - /aws-sagemaker-pipeline
+      - /ibm-code-engine-pipeline
+      - /ibm-watsonx-pipeline
+      - /dashboard
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directories:
+      - /aws-sagemaker-pipeline
+      - /ibm-code-engine-pipeline
+      - /ibm-watsonx-pipeline
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: terraform
+    directory: /aws-sagemaker-pipeline/infra/terraform
+    schedule:
+      interval: weekly

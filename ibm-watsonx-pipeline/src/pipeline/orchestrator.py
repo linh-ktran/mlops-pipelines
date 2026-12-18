@@ -11,7 +11,7 @@ import structlog
 
 from src.pipeline.config import PipelineConfig
 from src.pipeline.dag import PipelineDAG, build_full_dag, build_inference_dag, build_training_dag
-from src.training.trainer import train_model, evaluate_model
+from src.training.trainer import evaluate, train
 from src.training.feature_engineering import generate_features, load_raw_data
 from src.inference.predictor import predict, save_forecasts
 
@@ -92,12 +92,12 @@ class PipelineExecutor:
                 return {"rows": len(df), "n_features": len(df.columns)}
 
             case "train_model":
-                result = train_model(self._ctx["features_df"], self.config)
+                result = train(self._ctx["features_df"], self.config)
                 self._ctx["trained_model"] = result
                 return {"metrics": result.metrics}
 
             case "evaluate_model":
-                result = evaluate_model(self._ctx["trained_model"], self._ctx["features_df"], self.config)
+                result = evaluate(self._ctx["trained_model"], self._ctx["features_df"], self.config)
                 self._ctx["evaluation"] = result
                 return result
 

@@ -55,7 +55,9 @@ def generate_features_pipeline(
     df = add_cyclical_datetime_features(df, timestamp_col)
     df = add_holiday_weekend_features(df, timestamp_col, country=country)
     df = add_lag_features(df, target_variable, lags=lags)
-    df = add_rolling_statistics(df, target_variable, windows=rolling_windows)
+    # Shift rolling stats by the smallest lag so they only use data the lag features already use
+    min_lag = min(lags) if lags else 24
+    df = add_rolling_statistics(df, target_variable, windows=rolling_windows, shift=min_lag)
 
     # Drop NaN rows from lag/rolling warmup period
     initial_len = len(df)
@@ -135,20 +137,28 @@ def add_rolling_statistics(
     df: pd.DataFrame,
     target: str,
     windows: list[int] | None = None,
+    shift: int = 1,
 ) -> pd.DataFrame:
     """Add rolling mean and standard deviation of the target variable.
+
+    Statistics are shifted by `shift` rows so the value at row t only uses rows up to t - shift.
+    With `shift=0` the current row's target would be part of its own feature (target leakage).
 
     Args:
         df: DataFrame containing the target column.
         target: Name of the target column.
         windows: List of window sizes in hours. Defaults to [24, 72, 168] (1d, 3d, 1w).
+        shift: Rows to shift the statistics by. Must be >= 1. Defaults to 1.
     """
+    if shift < 1:
+        raise ValueError("shift must be >= 1 to avoid target leakage")
     if windows is None:
         windows = [24, 72, 168]  # 1 day, 3 days, 1 week (in hours)
 
     for window in windows:
-        df[f"{target}_rolling_mean_{window}h"] = df[target].rolling(window).mean()
-        df[f"{target}_rolling_std_{window}h"] = df[target].rolling(window).std()
+        rolled = df[target].rolling(window)
+        df[f"{target}_rolling_mean_{window}h"] = rolled.mean().shift(shift)
+        df[f"{target}_rolling_std_{window}h"] = rolled.std().shift(shift)
 
     return df
 

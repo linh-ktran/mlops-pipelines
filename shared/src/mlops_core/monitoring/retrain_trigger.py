@@ -6,8 +6,9 @@ This can be run on a cron schedule (e.g., daily) or invoked by monitoring alerts
 """
 
 import json
+import sys
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from enum import Enum
 from pathlib import Path
 
@@ -66,10 +67,12 @@ def evaluate_retraining(
     if thresholds is None:
         thresholds = PerformanceThresholds()
 
-    now = datetime.utcnow()
+    now = datetime.now(UTC)
 
-    # Check cooldown
+    # Check cooldown; naive datetimes are treated as UTC
     if last_retrain_time:
+        if last_retrain_time.tzinfo is None:
+            last_retrain_time = last_retrain_time.replace(tzinfo=UTC)
         hours_since = (now - last_retrain_time).total_seconds() / 3600
         if hours_since < thresholds.cooldown_hours:
             logger.info(
@@ -179,4 +182,4 @@ if __name__ == "__main__":
     print(json.dumps(decision.to_dict(), indent=2))
 
     if decision.should_retrain:
-        exit(1)  # Non-zero exit = retraining needed (useful in CI/cron)
+        sys.exit(1)  # Non-zero exit = retraining needed (useful in CI/cron)

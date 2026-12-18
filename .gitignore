@@ -25,6 +25,14 @@ mlflow.db
 *.parquet
 data/
 
+# Local-mode and test artifacts
+local_storage/
+.coverage
+coverage.xml
+htmlcov/
+.pytest_cache/
+.ruff_cache/
+
 # OS
 .DS_Store
 Thumbs.db

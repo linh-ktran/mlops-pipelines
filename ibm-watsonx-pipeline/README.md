@@ -2,7 +2,7 @@
 
 Third iteration of the pipeline. This time on watsonx.ai, with a proper DAG executor, model registry, and online deployment. More "enterprise" than the Code Engine version — wanted to see what watsonx brings to the table.
 
-> **Use case:** aFRR capacity price forecasting — details in the [top-level README](../README.md#the-use-case).
+> **Use case:** aFRR capacity price forecasting — details in the [top-level README](../README.md#the-problem).
 
 ## What's different here
 
@@ -12,7 +12,7 @@ Compared to the Code Engine pipeline (which is just a sequential script), this o
 - **Model registry** — models go into watsonx.ai, not just a pickle in COS
 - **Online deployment** — REST endpoint via Watson Machine Learning
 - **Step tracking** — per-node status, timing, metadata
-- **Resumability** — if it crashes mid-way, re-run skips completed steps
+- **Failure isolation** — if a step fails, its downstream steps are skipped and the DAG state is saved (a re-run starts from scratch; true resume is not implemented)
 - **Monitoring** — forecast vs actuals comparison with alerting
 
 ## Architecture
@@ -41,7 +41,7 @@ Compared to the Code Engine pipeline (which is just a sequential script), this o
 | Deployment | Batch only | Online REST endpoint via WML |
 | Visualization | None | Graphviz DAG rendering |
 | State tracking | Logs | Per-node status + JSON state file |
-| Resumability | Re-runs everything | Skips completed steps |
+| Failure handling | Stops at the first error | Skips downstream steps, saves state (no resume yet) |
 
 ## Local development
 
