@@ -1,4 +1,4 @@
-"""Benchmark adapter: IBM watsonx pipeline run through its real DAG executor in local mode."""
+"""watsonx adapter: runs the real DAG executor in local mode."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def main() -> None:
     config = PipelineConfig()
     config.target_variable = TARGET
 
-    # LocalStorageClient writes to ./local_storage, so run from a throwaway directory
+    # local storage writes to ./local_storage, so work in a temp dir
     with tempfile.TemporaryDirectory() as tmp:
         os.chdir(tmp)
         raw_dir = Path("local_storage") / config.cos_bucket / config.raw_data_prefix
@@ -65,8 +65,7 @@ def main() -> None:
             "wall_seconds": wall,
             "steps": {name: node.duration_seconds for name, node in dag.nodes.items()},
             "metrics": {"mae": trained.metrics["mae"], "rmse": trained.metrics["rmse"]},
-            "scope": "full training DAG (load, features, train, evaluate, save, register) on local storage "
-            "and the mock watsonx client",
+            "scope": "whole training DAG (load to register) on local storage and the mock watsonx client",
         },
     )
 

@@ -1,4 +1,4 @@
-"""Helpers shared by the benchmark adapters (pandas + stdlib only)."""
+"""Small helpers the benchmark adapters share."""
 
 from __future__ import annotations
 
@@ -21,11 +21,8 @@ TIMESTAMP = "timestamp_utc"
 
 
 def load_dataset(path: Path) -> pd.DataFrame:
-    """Load the benchmark CSV keeping only the target and the exogenous columns.
-
-    Every pipeline sees the same columns (notably *not* `afrr_capacity_price_down`, which would be
-    a near-perfect same-hour proxy for the target). The timestamp is returned as a regular column.
-    """
+    # Every pipeline gets the same columns. afrr_capacity_price_down is dropped on purpose,
+    # it tracks the target so closely that it would make the problem trivial.
     df = pd.read_csv(path, parse_dates=[TIMESTAMP])
     return df[[TIMESTAMP, TARGET, *EXOGENOUS]].sort_values(TIMESTAMP).reset_index(drop=True)
 

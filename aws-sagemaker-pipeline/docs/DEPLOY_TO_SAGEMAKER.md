@@ -1,6 +1,6 @@
 # Deploying to SageMaker
 
-Quick reference for deploying the `mlops-serving-starter` endpoint by hand with the helper scripts. For a repeatable setup, use Terraform instead (`infra/terraform/`).
+How to deploy the `mlops-serving-starter` endpoint by hand with the helper scripts. If you want something repeatable, use Terraform instead (`infra/terraform/`).
 
 Replace every `<PLACEHOLDER>` with your own value.
 
@@ -34,7 +34,7 @@ aws ecr get-login-password --region $AWS_REGION | \
 
 ### 2. Build and push the image
 
-Build from the **repository root**: the image needs the `shared/` package.
+Build from the repo root, the image needs the `shared/` package.
 
 ```bash
 docker build -t mlops-serving-starter -f aws-sagemaker-pipeline/docker/Dockerfile.sagemaker .
@@ -52,14 +52,14 @@ aws s3 cp artifacts/model.tar.gz $MODEL_S3_URI
 
 ### 4. Preview, then deploy
 
-`sagemaker-plan` is a dry run; `sagemaker-apply` creates or updates the endpoint (it costs money).
+`sagemaker-plan` is a dry run. `sagemaker-apply` creates or updates the endpoint, and that costs money.
 
 ```bash
 make sagemaker-plan  IMAGE_URI=$ECR_REPO:latest MODEL_DATA_URL=$MODEL_S3_URI EXECUTION_ROLE_ARN=$ROLE_ARN AWS_REGION=$AWS_REGION
 make sagemaker-apply IMAGE_URI=$ECR_REPO:latest MODEL_DATA_URL=$MODEL_S3_URI EXECUTION_ROLE_ARN=$ROLE_ARN AWS_REGION=$AWS_REGION
 ```
 
-### 5. Wait for `InService` (a few minutes)
+### 5. Wait for `InService` (takes a few minutes)
 
 ```bash
 aws sagemaker describe-endpoint --endpoint-name $ENDPOINT --region $AWS_REGION \
@@ -79,7 +79,7 @@ Expected: `{"predictions": [<float>]}`
 
 ## Clean up
 
-A real-time endpoint bills for as long as it exists, even when idle. Delete it when you are done testing:
+A real-time endpoint bills for as long as it exists, even when idle. Delete it when you're done testing:
 
 ```bash
 aws sagemaker delete-endpoint        --endpoint-name $ENDPOINT --region $AWS_REGION
@@ -87,7 +87,7 @@ aws sagemaker delete-endpoint-config --endpoint-config-name ${ENDPOINT}-config -
 aws sagemaker delete-model           --model-name ${ENDPOINT}-model --region $AWS_REGION
 ```
 
-The Terraform setup defaults to a serverless endpoint, which avoids idle cost.
+The Terraform setup uses a serverless endpoint by default, so there's no idle cost.
 
 ## Troubleshooting
 

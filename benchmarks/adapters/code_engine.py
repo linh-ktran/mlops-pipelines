@@ -1,4 +1,4 @@
-"""Benchmark adapter: IBM Code Engine pipeline (feature + training steps, without COS I/O)."""
+"""Code Engine adapter: features + training, skipping COS (the orchestrator has no local mode)."""
 
 from __future__ import annotations
 
@@ -49,7 +49,7 @@ def main() -> None:
             "wall_seconds": end - start,
             "steps": {"features": features_done - start, "train": end - features_done},
             "metrics": {"mae": trained.metrics["mae"], "rmse": trained.metrics["rmse"]},
-            "scope": "shared features + shared trainer; COS reads/writes are not exercised (needs credentials)",
+            "scope": "shared features and trainer only, no COS reads or writes",
         },
     )
 

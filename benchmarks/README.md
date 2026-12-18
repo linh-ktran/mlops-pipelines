@@ -1,34 +1,31 @@
 # Local benchmark
 
-Runs the same synthetic aFRR dataset through each pipeline on your machine and prints one table.
-No cloud credentials are needed.
+Runs the same synthetic dataset through all three pipelines on your machine, no cloud account needed,
+and prints one table.
 
 ```bash
-python benchmarks/run_benchmark.py --dry-run                      # show what would run
-python benchmarks/run_benchmark.py --output benchmarks/RESULTS.md # run all pipelines
-python benchmarks/run_benchmark.py --pipelines aws watsonx        # run a subset
-python benchmarks/run_benchmark.py --data my.csv                  # your own data (same columns)
+python benchmarks/run_benchmark.py --dry-run                       # just print the commands
+python benchmarks/run_benchmark.py --output benchmarks/RESULTS.md  # run everything
+python benchmarks/run_benchmark.py --pipelines aws watsonx         # only some of them
+python benchmarks/run_benchmark.py --data my.csv                   # your own data, same columns
 ```
 
-The runner only uses the standard library. Each pipeline runs in its own `uv` environment through a small
+The runner only needs the standard library. Each pipeline runs in its own `uv` env through a small
 adapter in `adapters/`:
 
-| Adapter | What it runs | What it skips |
-|---|---|---|
-| `aws.py` | `train_and_log_model` with a temporary MLflow file store | SageMaker, S3 |
-| `code_engine.py` | shared feature engineering + shared trainer | Cloud Object Storage (the orchestrator has no local mode) |
-| `watsonx.py` | the real DAG executor in local mode (6 steps) | IBM COS, watsonx.ai (mock client) |
+- `aws.py` calls `train_and_log_model` with a temporary MLflow file store. No SageMaker, no S3.
+- `code_engine.py` runs the shared feature code and trainer. The orchestrator has no local mode and needs
+  COS, so I skip it.
+- `watsonx.py` runs the real DAG executor in local mode, with a mock watsonx client.
 
-## How to read the results
+## Reading the numbers
 
-These numbers show that each pipeline works end to end and what its orchestration overhead is.
-They are **not** a model-quality ranking:
+Don't use them to rank the pipelines on accuracy. The AWS pipeline has its own features and
+hyperparameters, the IBM ones share `mlops-core`, the data is synthetic, and the validation split also
+drives early stopping (see the [model card](../aws-sagemaker-pipeline/docs/MODEL_CARD.md)). Wall time is one
+local run, so it says nothing about cloud latency or cost.
 
-- the AWS pipeline has its own feature engineering and hyperparameters; the IBM pipelines share `mlops-core`;
-- the dataset is synthetic;
-- metrics are measured on the validation split that is also used for early stopping (see
-  `aws-sagemaker-pipeline/docs/MODEL_CARD.md`);
-- wall time is one local run, so it excludes cloud latency, queueing and cost.
+What it does tell you: each pipeline runs end to end, and roughly how much overhead the orchestration adds.
 
-See `RESULTS.md` for the last committed run and [`../docs/COMPARISON.md`](../docs/COMPARISON.md) for the
-qualitative comparison.
+Last run is in [`RESULTS.md`](RESULTS.md). For the non-numeric comparison see
+[`../docs/COMPARISON.md`](../docs/COMPARISON.md).

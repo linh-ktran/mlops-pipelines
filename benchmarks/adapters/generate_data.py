@@ -1,4 +1,4 @@
-"""Generate the shared benchmark dataset (runs in the aws-sagemaker-pipeline environment)."""
+"""Write the synthetic dataset every benchmark run uses."""
 
 from __future__ import annotations
 

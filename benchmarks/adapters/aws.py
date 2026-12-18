@@ -1,4 +1,4 @@
-"""Benchmark adapter: AWS SageMaker pipeline (training step + MLflow tracking, local file store)."""
+"""AWS adapter: runs the training step with MLflow on a local file store."""
 
 from __future__ import annotations
 
@@ -57,7 +57,7 @@ def main() -> None:
                 "mae": result["metrics"]["mae"],
                 "rmse": result["metrics"]["rmse"],
             },
-            "scope": "feature engineering + XGBoost + MLflow tracking and model logging",
+            "scope": "features, XGBoost, MLflow tracking and model logging",
         },
     )
 

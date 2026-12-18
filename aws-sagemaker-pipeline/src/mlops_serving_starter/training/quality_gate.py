@@ -1,10 +1,6 @@
-"""Quality gate: fail (exit 1) when the latest training run is worse than the allowed thresholds.
+"""Exit 1 if the latest training run has a worse MAE/RMSE than the limits you pass.
 
-Usage:
-    python -m mlops_serving_starter.training.quality_gate --max-mae 8 --max-rmse 12
-    python -m mlops_serving_starter.training.quality_gate --max-mae 8 --dry-run
-
-Reads the metrics that `train.py` logs to MLflow (`mae`, `rmse`) for the most recent run of an experiment.
+python -m mlops_serving_starter.training.quality_gate --max-mae 8 --max-rmse 12
 """
 
 from __future__ import annotations
@@ -40,7 +36,7 @@ def evaluate_run(
     max_mae: float | None = None,
     max_rmse: float | None = None,
 ) -> list[str]:
-    """Return one message per violated threshold (empty list = gate passed)."""
+    """One message per limit that's broken. Empty list means the gate passes."""
     failures: list[str] = []
     for name, limit in (("mae", max_mae), ("rmse", max_rmse)):
         if limit is None:
@@ -78,14 +74,14 @@ def check_latest_run(
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(description="Gate a model on MAE/RMSE of the latest training run")
+    parser = argparse.ArgumentParser(description="Check the latest training run against MAE/RMSE limits")
     parser.add_argument("--experiment", default=DEFAULT_EXPERIMENT)
     parser.add_argument(
         "--tracking-uri", default=os.getenv("MLFLOW_TRACKING_URI", f"file://{os.getcwd()}/mlruns")
     )
     parser.add_argument("--max-mae", type=float, help="Maximum allowed MAE (EUR/MW)")
     parser.add_argument("--max-rmse", type=float, help="Maximum allowed RMSE (EUR/MW)")
-    parser.add_argument("--dry-run", action="store_true", help="Report the result but always exit 0")
+    parser.add_argument("--dry-run", action="store_true", help="Print the result but always exit 0")
     args = parser.parse_args(argv)
 
     if args.max_mae is None and args.max_rmse is None:

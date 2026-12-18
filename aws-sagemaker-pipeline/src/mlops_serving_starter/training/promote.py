@@ -59,10 +59,9 @@ def _alias_version(client: MlflowClient, model_name: str, alias: str) -> int | N
 
 
 def promote_version(client: MlflowClient, model_name: str, version: int, alias: str) -> None:
-    """Set an alias (e.g. 'staging', 'production') on a model version.
+    """Point an alias (staging, production...) at a version.
 
-    The version previously holding the alias is remembered in a registered-model tag so that
-    `rollback_version` can restore it.
+    The version that had the alias before goes into a `previous_<alias>` tag, so rollback can find it.
     """
     current = _alias_version(client, model_name, alias)
     if current is not None and current != version:
@@ -72,14 +71,14 @@ def promote_version(client: MlflowClient, model_name: str, version: int, alias: 
 
 
 def rollback_version(client: MlflowClient, model_name: str, alias: str) -> int:
-    """Move an alias back to the version it pointed to before the last promotion.
+    """Put the alias back on its previous version and return that version.
 
-    Returns the version the alias now points to. Calling it twice toggles between the two versions.
+    Run it twice and you're back where you started.
     """
     tags = client.get_registered_model(model_name).tags
     previous = tags.get(f"previous_{alias}")
     if previous is None:
-        raise ValueError(f"No previous version recorded for @{alias} on '{model_name}'; nothing to roll back")
+        raise ValueError(f"No previous version recorded for @{alias} on '{model_name}', nothing to roll back")
     current = _alias_version(client, model_name, alias)
     client.set_registered_model_alias(model_name, alias, version=int(previous))
     if current is not None:
@@ -129,7 +128,7 @@ def main() -> None:
     parser.add_argument(
         "--rollback",
         action="store_true",
-        help="Restore the version that held --alias before the last promotion",
+        help="Put --alias back on the version it had before the last promotion",
     )
     parser.add_argument("--dry-run", action="store_true", help="Show what would change without writing")
     args = parser.parse_args()
